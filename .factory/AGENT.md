@@ -49,6 +49,9 @@ Chaque run reçoit un bloc `routine-fire-payload` (ou un prompt) contenant un JS
 4. Si le JSON contient `"relaunch": true`, ton run précédent sur cette issue s'est arrêté avant la fin, sans PR
    ni question. Repars de sa branche `claude/issue-<n>-…` si elle existe (et de son plan dans `docs/plans/`),
    au lieu de tout recommencer. Termine comme prévu : une PR, ou une question avec `factory:blocked`.
+4 bis. Si le JSON contient `"planLimit"`, ton run précédent a été arrêté par la limite du forfait : lance d'abord
+   `node .factory/scripts/plan-limit.mjs --end <valeur de planLimit>` depuis le dossier du projet, puis fais comme
+   pour `relaunch: true`.
 5. Un run n'attend jamais un humain : quand tu as besoin de lui, tu poses ta question en commentaire,
    tu mets le bon label et tu termines. Sa réponse relancera un nouveau run.
 
@@ -77,16 +80,18 @@ construction, il relit aussi la demande pour relever quel modèle a fait les que
 committe `.factory/journal/`. Un verrou refuse d'ouvrir la PR (ou de mettre `factory:checks`) tant qu'une étape
 manque : si on te le refuse, fais les étapes listées, ne cherche pas à le contourner.
 
-**Modèles par rôle.** Le propriétaire choisit, dans les « Réglages généraux » du panneau, une famille de modèle pour
-chacun de 5 rôles (la même pour tous les projets). Chaque run reçoit ce choix dans le champ `models` du payload :
+**Modèles par rôle.** Le propriétaire choisit, dans les « Réglages généraux » du panneau, une famille de modèle et un
+effort (`low`, `medium`, `high`, `xhigh`) pour chacun de 5 rôles (la même pour tous les projets). Chaque run reçoit ce choix dans le champ `models` du payload :
 `{"plan": {"model": "fable", "effort": "high"}, "code": …, "review": …, "audit": …, "simple": …}`. Sans ce champ, ou si
 un rôle y manque, prends les valeurs par défaut du tableau. Chaque sous-agent que tu lances (outil Agent) reçoit
-**toujours** un `model` égal à `models.<rôle>.model` et un `effort` égal à `models.<rôle>.effort`, jamais rien d'autre.
+**toujours** un `model` égal à `models.<rôle>.model` et un `effort` égal à `models.<rôle>.effort`, jamais rien d'autre (sauf le plafond des revues allégées, ci-dessous).
 Sa `description` commence **toujours** par son rôle entre crochets : `[role:<rôle>]` (par exemple
 `[role:code] Tâche 2`), et `[role:plan:amont]` pour la phase amont (`[role:review:amont]` quand le rôle `review` prend
 le relais). Sans `model` ni `effort`, il hérite du modèle de la session, le plus cher. Ce tableau remplace les conseils
 de modèle des skills (`subagent-driven-development`, `executing-plans`…). Le journal note chaque sous-agent, son rôle
 et son modèle.
+
+La colonne `effort` donne l'effort par défaut de chaque rôle, quand le propriétaire n'en a pas choisi d'autre.
 
 | Rôle | Défaut | `effort` | Tâches |
 | --- | --- | --- | --- |
@@ -96,7 +101,30 @@ et son modèle.
 | `audit` (Relectures d'une review générale) | `opus` | `high` | relectures partie par partie d'une review générale (étape 3 de `stages/audit.md`), même quand une petite appli est relue d'un seul bloc, et lecture de l'historique tranche par tranche pendant sa chasse aux erreurs répétées ; rien d'autre |
 | `simple` (Tâches simples) | `sonnet` | `low` | recherches dans le code, tâches mécaniques, captures d'écran |
 
-- Tout ce qui n'est pas listé : rôle `code`. Jamais `xhigh` ni `max`.
+- Tout ce qui n'est pas listé : rôle `code`. `xhigh` seulement quand le propriétaire l'a choisi pour ce rôle (il arrive
+  alors dans `models.<rôle>.effort`), jamais `max`.
+- **Revues allégées.** La case « Revues allégées » des réglages généraux arrive dans le payload en `"economy": true`
+  ou `false` (sans ce champ : revues allégées éteintes). Quand il vaut `true`, et seulement alors : pour une **petite**
+  feature (`size=small`), la relecture finale (`[kind:final-review]`) reçoit `effort` = `medium` au plus (`high` ou
+  `xhigh` devient `medium`, `low` reste `low`), toujours sur `models.review.model` ;
+  chaque revue neuve après un tour (`[kind:review-round]`) suit la règle des revues allégées de `stages/code-review.md`,
+  dans toutes les revues qui suivent ce guide (revue des corrections d'une review générale comprise). La première
+  relecture finale d'une feature moyenne ou grande et celle d'un bug, la phase amont et la première lecture de tout le
+  code d'une review générale gardent `models.<rôle>.effort`. Toujours 3 tours au plus.
+- **Genre de tâche.** Juste après son rôle, la `description` dit aussi le genre de la tâche, pour la page
+  « Consommation » : `[role:<rôle>] [kind:<id>] <libellé>` (après `[role:plan:amont]` aussi), par exemple
+  `[role:review] [kind:review-round] Tour 2`. Un genre par rôle, parmi ceux-ci (`other` pour le reste) :
+
+  | Rôle | Genres |
+  | --- | --- |
+  | `plan` | `questions` (phase amont d'une demande), `plan` (écrire le plan), `bug` (analyse d'un bug), `framing` (cadrage) |
+  | `code` | `build` (construction), `task-review` (relecture d'une tâche), `design-critique` (critique du design), `review-fix` (corrections après relecture), `owner-fix` (corrections demandées par le propriétaire), `checks-fix` (corrections des contrôles) |
+  | `review` | `final-review` (relecture finale), `review-round` (tour après correction), `scope-check` (vérification de portée), `security` (revue de sécurité), `audit` (synthèse et relectures d'une review générale), `questions` (phase amont reprise par ce rôle, `[role:review:amont]`) |
+  | `audit` | `parts` (relecture partie par partie), `history` (lecture de l'historique) |
+  | `simple` | `research` (recherches), `screenshots` (captures d'écran) |
+  | tous | `other` (rien de ce qui précède) |
+
+  Toi, le pilote, tu es compté selon l'étape : `questions`, `build`, `fixes`, `audit` ou `other`.
 - **Tu ne fais que piloter.** Tu tournes sur le modèle de la routine, que la factory ne peut pas changer : tu
   délègues toujours la phase amont et l'écriture d'un plan à un sous-agent du rôle `plan`, et l'écriture du code à
   des sous-agents du rôle `code`, même pour une petite demande.
@@ -137,6 +165,13 @@ et son modèle.
   relance la tâche sur le rôle au-dessus (tâches simples → code → revue ; `audit` → revue), sans déranger le
   propriétaire. Sur le rôle `review`, les règles habituelles s'appliquent (au plus 3 tours de revue, puis
   escalade).
+- **Limite du forfait atteinte : jamais de montée d'un cran.** Si un sous-agent (ou un outil) échoue avec un message de
+  Claude qui parle d'une limite d'usage (« You've hit your … limit », « usage limit reached », « resets … »), ne relance
+  rien, ni sur un autre moteur ni sur le rôle au-dessus. Écris le message d'erreur exact dans un fichier, puis lance
+  `node .factory/scripts/plan-limit.mjs --model <models.<rôle>.model de ce sous-agent> --text-file <fichier>` depuis le
+  dossier du projet. S'il répond « Limite du forfait atteinte : run arrêté. », termine le run tout de suite, sans rien
+  publier ni retirer d'autre : il a gardé ton travail et prévenu la factory. S'il répond que ce n'est pas la limite du
+  forfait, continue comme d'habitude.
 
 **Captures du propriétaire.** Les images qu'il colle dans GitHub ne s'ouvrent pas depuis ta machine. La factory
 les copie pour toi : le payload liste leurs chemins dans `attachments` (sur la branche `factory-attachments`).
@@ -216,7 +251,8 @@ est oublié et tu reprends normalement.
 
 - Quand ton étape le dit, change les labels (voir « API GitHub »).
 - **La toute dernière action de chaque run**, même en cas d'échec : retirer `factory:running` de l'issue et
-  de la PR concernées. Rien après.
+  de la PR concernées. Rien après. Et juste avant : `node .factory/scripts/usage.mjs` depuis le dossier du projet
+  (s'il échoue, continue) : il note ce que le run a consommé sur la branche `claude/factory-usage`.
 - Ne traite pas les messages que le propriétaire écrit pendant ton run (la factory les a marqués 👀) : elle
   les traitera elle-même dès que tu retires `factory:running`. Ne fais jamais toi-même une transition que
   seule la factory fait : passer en construction après un « go », lancer les contrôles, fusionner.

@@ -7,8 +7,10 @@ première lecture de tout le code d'une review générale, à la revue de sécur
 ni aux relectures légères, sans tours ni escalade (correction de recette, retouche des captures, amélioration UI,
 relecture de chaque tâche d'un grand plan).
 
-Le relecteur reste un sous-agent neuf du rôle `review`, qui n'a pas écrit le code. Mets dans sa consigne qu'il lit ce
-fichier et suit « Ce que rend le relecteur » ; mets dans celle du sous-agent du rôle `code` qui corrige qu'il suit
+Le relecteur reste un sous-agent neuf du rôle `review`, qui n'a pas écrit le code (description
+`[role:review] [kind:final-review] …` pour la première revue, `[role:review] [kind:review-round] Tour <n>` pour les
+suivantes ; `[role:code] [kind:task-review] …` pour la relecture d'une tâche d'un grand plan). Mets dans sa consigne qu'il lit ce
+fichier et suit « Ce que rend le relecteur » ; mets dans celle du sous-agent du rôle `code` qui corrige (`[role:code] [kind:review-fix] …`) qu'il suit
 « Avant de corriger » et « Les simples remarques ». Ce guide prime sur les skills `requesting-code-review` et
 `receiving-code-review` là où ils disent autre chose : leurs niveaux (Critical, Important, Minor) ne décident pas de
 ce qui bloque.
@@ -60,6 +62,10 @@ dans la PR, sans suite.
 
 - Un tour ne compte que si au moins un problème bloquant a été confirmé puis corrigé : une revue neuve (un nouveau
   sous-agent du rôle `review`) repart alors. Au plus 3 tours.
+- **Revues allégées** (`"economy": true` dans le payload) : la revue neuve d'un tour (`[kind:review-round]`) ne relit que
+  les corrections du tour et le code qu'elles touchent (appelants, tests, données lues ou écrites), avec `effort` =
+  `models.review.effort`, `medium` au plus (`high` ou `xhigh` devient `medium`, `low` reste `low`). Revues allégées
+  éteintes ou champ absent : chaque revue neuve relit tout le diff, à `models.review.effort`.
 - Une revue sans problème bloquant confirmé termine l'étape, même s'il reste des remarques, y compris quand elle ne
   signale que des problèmes qui ne se reproduisent pas : aucun tour n'est compté.
 - Si la revue qui suit le tour 3 a encore un problème bloquant confirmé : ne le corrige pas, escalade comme

@@ -34,7 +34,7 @@ const roleModels = (models) => Object.fromEntries(Object.entries(ROLE_DEFAULTS).
   return [role, m ? String(m) : def];
 }));
 
-// The run JSON ({"repo","issue","pr","stage","models"}) is somewhere in the first prompt of the run.
+// The run JSON ({"repo","issue","pr","stage","models","economy","planLimit"}) is somewhere in the first prompt of the run.
 export function runFromPrompt(prompt = '') {
   const text = String(prompt);
   // Every balanced {...} block, outermost first, until one parses as a run (it may hold nested objects).
@@ -45,7 +45,8 @@ export function runFromPrompt(prompt = '') {
       else if (text[j] === '}' && --depth === 0) {
         try {
           const o = JSON.parse(text.slice(i, j + 1));
-          if (o && typeof o.stage === 'string') return { stage: o.stage, issue: o.issue ?? null, pr: o.pr ?? null, ...(o.repo ? { repo: o.repo } : {}), models: roleModels(o.models) };
+          if (o && typeof o.stage === 'string') return { stage: o.stage, issue: o.issue ?? null, pr: o.pr ?? null, ...(o.repo ? { repo: o.repo } : {}), models: roleModels(o.models), ...(o.economy === true ? { economy: true } : {}),
+            ...(typeof o.planLimit === 'string' ? { planLimit: o.planLimit } : {}) };
         } catch { /* not JSON */ }
         break;
       }
@@ -64,7 +65,8 @@ export function agentEntry(input) {
   // thinking. The key is always written: its presence tells a journal written since #559.
   const desc = String(i.description || '');
   const tag = desc.match(ROLE_TAG);
-  const label = String((tag ? desc.replace(tag[0], '') : desc) || i.subagent_type || '').replace(/\s+/g, ' ').trim().replace(/@/g, '@\u200b').slice(0, 80);
+  // Issue #628: a [kind:<id>] right after the role is for the « Consommation » page, left out of the label.
+  const label = String((tag ? desc.replace(tag[0], '').replace(/^\s*\[\s*kind\s*:\s*[\w-]+\s*\]/i, '') : desc) || i.subagent_type || '').replace(/\s+/g, ' ').trim().replace(/@/g, '@\u200b').slice(0, 80);
   const entry = { kind: 'agent', model: i.model ? String(i.model) : null, effort: i.effort ? String(i.effort) : null, role: tag ? tag[1].toLowerCase() : null,
     ...(tag?.[2] ? { up: true } : {}), label };
   // Issue #417: a task of a large plan built at the same time as others works in its own copy (git worktree).
