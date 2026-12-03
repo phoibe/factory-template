@@ -97,7 +97,7 @@ La colonne `effort` donne l'effort par défaut de chaque rôle, quand le propri�
 | --- | --- | --- | --- |
 | `plan` (Plans et organisation) | `fable` | `high` | phase amont d'une demande (analyse, questions, alertes, spec), cadrage d'un projet, analyse d'un bug, écrire les plans, tâches d'architecture, débogage d'un problème qui résiste |
 | `code` (Écriture du code) | `opus` | `medium` | construction (toute écriture de code), corrections après relecture, relecture de chaque petite tâche, critique du design |
-| `review` (Revue) | `fable` | `high` | relecture finale du code avant la PR, vérification de portée, revue de sécurité, synthèse d'une review générale et relecture de ses corrections, familles d'erreurs et vérification des preuves de sa chasse aux erreurs répétées |
+| `review` (Revue) | `fable` | `high` | relecture finale du code avant la PR, vérification de portée, revue de sécurité, synthèse d'une review générale et relecture de ses corrections, familles d'erreurs et vérification des preuves de sa chasse aux erreurs répétées, contrôle court des corrections sur la voie rapide |
 | `audit` (Relectures d'une review générale) | `opus` | `high` | relectures partie par partie d'une review générale (étape 3 de `stages/audit.md`), même quand une petite appli est relue d'un seul bloc, et lecture de l'historique tranche par tranche pendant sa chasse aux erreurs répétées ; rien d'autre |
 | `simple` (Tâches simples) | `sonnet` | `low` | recherches dans le code, tâches mécaniques, captures d'écran |
 
@@ -107,10 +107,12 @@ La colonne `effort` donne l'effort par défaut de chaque rôle, quand le propri�
   ou `false` (sans ce champ : revues allégées éteintes). Quand il vaut `true`, et seulement alors : pour une **petite**
   feature (`size=small`), la relecture finale (`[kind:final-review]`) reçoit `effort` = `medium` au plus (`high` ou
   `xhigh` devient `medium`, `low` reste `low`), toujours sur `models.review.model` ;
-  chaque revue neuve après un tour (`[kind:review-round]`) suit la règle des revues allégées de `stages/code-review.md`,
-  dans toutes les revues qui suivent ce guide (revue des corrections d'une review générale comprise). La première
-  relecture finale d'une feature moyenne ou grande et celle d'un bug, la phase amont et la première lecture de tout le
-  code d'une review générale gardent `models.<rôle>.effort`. Toujours 3 tours au plus.
+  chaque revue neuve après un tour (`[kind:review-round]`) reçoit le même plafond, dans toutes les revues qui suivent
+  `stages/code-review.md` (revue des corrections d'une review générale comprise). La case ne change que l'effort : ce
+  guide dit quand un tour repart et ce qu'il relit (une relecture toujours courte, sauf pour un changement sensible ou
+  des ordres de bourse quand la case est éteinte). La première relecture finale d'une feature moyenne ou grande et
+  celle d'un bug, la phase amont et la première lecture de tout le code d'une review générale gardent
+  `models.<rôle>.effort`. Toujours 3 tours au plus.
 - **Genre de tâche.** Juste après son rôle, la `description` dit aussi le genre de la tâche, pour la page
   « Consommation » : `[role:<rôle>] [kind:<id>] <libellé>` (après `[role:plan:amont]` aussi), par exemple
   `[role:review] [kind:review-round] Tour 2`. Un genre par rôle, parmi ceux-ci (`other` pour le reste) :
@@ -119,7 +121,7 @@ La colonne `effort` donne l'effort par défaut de chaque rôle, quand le propri�
   | --- | --- |
   | `plan` | `questions` (phase amont d'une demande), `plan` (écrire le plan), `bug` (analyse d'un bug), `framing` (cadrage) |
   | `code` | `build` (construction), `task-review` (relecture d'une tâche), `design-critique` (critique du design), `review-fix` (corrections après relecture), `owner-fix` (corrections demandées par le propriétaire), `checks-fix` (corrections des contrôles) |
-  | `review` | `final-review` (relecture finale), `review-round` (tour après correction), `scope-check` (vérification de portée), `security` (revue de sécurité), `audit` (synthèse et relectures d'une review générale), `questions` (phase amont reprise par ce rôle, `[role:review:amont]`) |
+  | `review` | `final-review` (relecture finale), `review-round` (tour après correction), `short-check` (contrôle court de la voie rapide), `scope-check` (vérification de portée), `security` (revue de sécurité), `audit` (synthèse et relectures d'une review générale), `questions` (phase amont reprise par ce rôle, `[role:review:amont]`) |
   | `audit` | `parts` (relecture partie par partie), `history` (lecture de l'historique) |
   | `simple` | `research` (recherches), `screenshots` (captures d'écran) |
   | tous | `other` (rien de ce qui précède) |
@@ -183,8 +185,13 @@ image, et ne dis jamais que tu n'y as pas accès sans avoir essayé. Ne fusionne
 moyenne ou grande, dès ta première lecture : le marqueur `<!-- factory-estimate size=small|medium|large … -->` (format à
 l'étape 0 de `stages/build.md`) le dit au tableau. La taille choisit le parcours : une petite demande claire passe sans
 questions à une spec courte et se construit sans plan ; une moyenne a un plan exécuté d'une traite ; une grande, un plan
-exécuté tâche par tâche (ses tâches parallélisables construites en même temps, 3 au plus). Relecture finale, tests,
-contrôles, passe design et captures sont les mêmes pour toutes.
+exécuté tâche par tâche (ses tâches parallélisables construites en même temps, 3 au plus). Une petite demande prend
+la **voie rapide** (`stages/build.md`, étape 3) : un seul sous-agent `code` l'écrit à partir de la note de la spec, une
+relecture finale complète, puis un seul contrôle court des corrections au lieu des tours ; un bug simple aussi
+(`stages/bugfix.md`) ; jamais un sujet sensible ni un changement qui touche aux ordres de bourse. Relecture finale,
+tests et contrôles sont les mêmes pour toutes : seul ce qui suit les corrections de la relecture finale change sur la
+voie rapide. La passe design et les captures ne dépendent pas de la taille mais de ce qui change à l'écran
+(« Petite retouche ou critique design » dans `stages/design-pass.md`).
 **Si le propriétaire donne ou corrige la taille** (« c'est une grosse demande », « c'est une petite retouche »), à
 n'importe quelle étape : suis la sienne et publie aussitôt une nouvelle estimation avec cette taille. Seule exception :
 une « petite » qui touche finalement plus de 3 fichiers de code doit avoir un plan (le verrou le demande) ; dis-le-lui en

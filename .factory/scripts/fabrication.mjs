@@ -29,6 +29,14 @@ export const smallChange = (files) => files
   .map((f) => (typeof f === 'string' ? f : f.filename))
   .filter((f) => !NOT_SOURCE.test(f) && !TEST_FILE.test(f)).length <= SMALL_FILES;
 
+// Issue #679: the agent declares whether the request is a « petite retouche » (no design critique) or needs the
+// « critique » (node .factory/scripts/design-scope.mjs). The latest declaration of the whole PR wins.
+const DESIGN_SCOPES = ['retouche', 'critique'];
+export function designScope(runs) {
+  const latest = runs.map((r) => r.design).filter(Boolean).sort((a, b) => String(a.t).localeCompare(String(b.t))).at(-1);
+  return latest ? latest.scope : null;
+}
+
 export function parseJournal(files) {
   const runs = [];
   for (const text of files) {
@@ -38,13 +46,15 @@ export function parseJournal(files) {
       try { e = JSON.parse(line); } catch { continue; }
       if (e.kind === 'run' || !run) {
         const isRun = e.kind === 'run';
-        run = { stage: isRun ? e.stage : null, t: e.t, issue: isRun ? e.issue ?? null : null, models: isRun && e.models ? e.models : null, upstream: null, skills: [], tests: [], agents: [] };
+        run = { stage: isRun ? e.stage : null, t: e.t, issue: isRun ? e.issue ?? null : null, models: isRun && e.models ? e.models : null, upstream: null, design: null, skills: [], tests: [], agents: [], lanes: [] };
         runs.push(run);
       }
       if (e.kind === 'skill') run.skills.push(e.name);
       if (e.kind === 'upstream') run.upstream = e;
       if (e.kind === 'test') run.tests.push(e);
       if (e.kind === 'agent') run.agents.push(e);
+      if (e.kind === 'design' && DESIGN_SCOPES.includes(e.scope)) run.design = { scope: e.scope, t: e.t };
+      if (e.kind === 'lane') run.lanes.push(e);
     }
   }
   return runs.sort((a, b) => String(a.t).localeCompare(String(b.t)));
@@ -58,7 +68,7 @@ export const redThenGreen = (run) => {
 };
 
 // What each stage must show, given the stages the owner turned on.
-export function expectations(stage, stages, ui, { small = false } = {}) {
+export function expectations(stage, stages, ui, { small = false, retouche = false } = {}) {
   const on = (k) => stages[k] !== false;
   const out = [];
   if (stage === 'build') {
@@ -72,7 +82,7 @@ export function expectations(stage, stages, ui, { small = false } = {}) {
   if (stage === 'ui-polish') return [{ skill: 'impeccable', label: 'passe design' }];
   if (['build', 'bugfix', 'foundation'].includes(stage)) {
     if (on('review')) out.push({ skill: 'requesting-code-review', label: 'revue de code' });
-    if (on('designPass') && ui) out.push({ skill: 'impeccable', label: 'passe design' });
+    if (on('designPass') && ui && !retouche) out.push({ skill: 'impeccable', label: 'passe design' });
   }
   return out;
 }
@@ -83,8 +93,9 @@ export const CATCH_UP = ['requesting-code-review', 'impeccable'];
 // What the whole PR is missing: a skill counts when any run of the PR used it (a catch-up run fills the gap).
 export function missingSkills(runs, { stages = {}, ui = false, small = false } = {}) {
   const out = [];
+  const retouche = designScope(runs) === 'retouche';
   for (const run of runs) {
-    for (const exp of expectations(run.stage, stages, ui, { small })) {
+    for (const exp of expectations(run.stage, stages, ui, { small, retouche })) {
       if (!runs.some((r) => used(r, exp.skill)) && !out.some((o) => o.skill === exp.skill)) out.push({ ...exp, stage: run.stage });
     }
   }
@@ -173,6 +184,58 @@ export function routeLine(runs, { small = false } = {}) {
   if (runs.some((r) => used(r, 'writing-plans'))) return "**Parcours** : demande moyenne, plan exécuté d'une traite avec une seule relecture finale";
   if (small) return "**Parcours** : petite demande, sans plan, construite d'une traite avec une seule relecture finale";
   return "**Parcours** : sans plan écrit, construite d'une traite avec une seule relecture finale";
+}
+
+// Issue #680: the fast lane (« voie rapide ») of a small request or a simple bug. The pilot declares it
+// (journal-check.mjs lane fast) and leaves it with a reason (lane exit <reason>); once left, it is never re-entered.
+// Nothing declared: today's route, nothing shown and nothing asked.
+export const LANE_EXITS = {
+  files: 'plus de 3 fichiers de code',
+  cause: "la cause du bug n'est pas celle de l'analyse",
+  sensitive: 'sujet sensible ou ordres de bourse',
+  'short-check': 'le contrôle court a encore trouvé un problème',
+};
+const LANE_STAGES = { build: 'small', bugfix: 'bug' };
+export function laneOf(runs) {
+  const entries = runs.flatMap((r) => (r.lanes || []).map((e) => ({ ...e, stage: r.stage })));
+  const start = entries.findIndex((e) => e.lane === 'fast' && LANE_STAGES[e.stage]);
+  if (start < 0) return null;
+  const out = entries.slice(start + 1).find((e) => e.lane === 'exit' && Object.hasOwn(LANE_EXITS, e.reason));
+  return { kind: LANE_STAGES[entries[start].stage], t: entries[start].t, exit: out ? { reason: out.reason, t: out.t } : null };
+}
+
+const agentsOf = (runs, task) => runs.flatMap((r) => r.agents || []).filter((a) => a.task === task);
+// A build with a plan is a medium or large request: never on the fast lane (a small request that grows leaves it
+// with `lane exit files` before writing its plan).
+export const PLAN_SKILLS = ['writing-plans', 'subagent-driven-development'];
+export const planned = (runs) => runs.some((r) => r.stage === 'build' && PLAN_SKILLS.some((s) => used(r, s)));
+export function laneLine(runs) {
+  const lane = laneOf(runs);
+  if (!lane) return null;
+  if (lane.exit) return `**Voie rapide** : quittée (${LANE_EXITS[lane.exit.reason]}), parcours habituel repris`;
+  if (planned(runs)) return '**Voie rapide** : notée sur une demande avec un plan, à quitter';
+  const what = lane.kind === 'bug' ? 'bug simple' : 'petite demande';
+  const check = agentsOf(runs, 'short-check').length ? ' puis un contrôle court des corrections' : '';
+  return `**Voie rapide** : oui (${what}), une relecture finale complète${check}`;
+}
+
+const EXIT_HOW = (reason, why) => `voie rapide : ${why} : lance \`node .factory/scripts/journal-check.mjs lane exit ${reason}\` et reprends le parcours habituel`;
+// What the lock asks about the fast lane: leave it when the change grew or turned sensitive, and never let a short
+// check stand for a full review round outside it.
+export function laneCheck(runs, { small = false } = {}) {
+  const out = [];
+  const lane = laneOf(runs);
+  if (lane && !lane.exit) {
+    if (planned(runs)) out.push({ alert: 'Voie rapide : gardée alors que la demande a un plan (demande moyenne ou grande).', how: EXIT_HOW('files', 'une demande avec un plan ne la prend jamais') });
+    else if (!small) out.push({ alert: 'Voie rapide : la modification touche plus de 3 fichiers de code, sans que la voie rapide ait été quittée.', how: EXIT_HOW('files', 'la modification touche plus de 3 fichiers de code') });
+    const sensitive = runs.some((r) => used(r, 'security-review')) || agentsOf(runs, 'scope-check').length || agentsOf(runs, 'security').length;
+    if (sensitive) out.push({ alert: 'Voie rapide : gardée alors que le changement touche à un sujet sensible.', how: EXIT_HOW('sensitive', 'un sujet sensible ou les ordres de bourse ne la prennent jamais') });
+  }
+  const last = agentsOf(runs, 'short-check').map((a) => String(a.t)).sort().at(-1);
+  if (last !== undefined && (!lane || lane.exit) && !agentsOf(runs, 'review-round').some((a) => String(a.t) > last)) {
+    out.push({ alert: "Relecture : les corrections n'ont eu qu'un contrôle court, hors voie rapide.", how: 'relecture après correction : un contrôle court ne suffit que sur la voie rapide : fais relire tout le changement par un sous-agent neuf (`[role:review] [kind:review-round] Tour <n>`)' });
+  }
+  return out;
 }
 
 // Issue #550: the upstream thinking (questions, spec, project sheet, analysis of a bug) is done by a sub-agent of
@@ -271,6 +334,7 @@ export function summarize(runs, { stages = {}, ui = false, small = false } = {})
   for (const m of missing) alerts.push(`${STAGE_NAMES[m.stage] || m.stage} : le skill \`${m.skill}\` (${m.label}) n'a pas été utilisé.`);
   const upstream = upstreamCheck(runs);
   for (const m of upstream.missing) if (m.alert) alerts.push(m.alert);
+  for (const m of laneCheck(runs, { small })) alerts.push(m.alert);
   // No journal proves nothing either way: a discreet note, never an alert (no red card for it).
   const note = runs.some((r) => ['build', 'bugfix', 'foundation', 'audit', 'ui-polish'].includes(r.stage))
     ? null : "_Pas de journal de construction dans cette PR : les skills utilisés n'ont pas pu être vérifiés._";
@@ -278,6 +342,7 @@ export function summarize(runs, { stages = {}, ui = false, small = false } = {})
   const proof = tdd.length && tdd.every(redThenGreen) ? 'oui ✅ (un test a d\'abord échoué, puis est passé)' : tdd.length ? 'non ⚠️' : '—';
   const route = routeLine(runs, { small });
   const parallel = parallelLine(runs);
+  const lane = laneLine(runs);
   const body = [
     FABRICATION_MARKER,
     '## Fabrication',
@@ -287,6 +352,7 @@ export function summarize(runs, { stages = {}, ui = false, small = false } = {})
     ...lines.map((l) => `- ${l}`),
     '',
     ...(route ? [route, ''] : []),
+    ...(lane ? [lane, ''] : []),
     ...(parallel ? [parallel, ''] : []),
     `**Preuve TDD** : ${proof}`,
     '',

@@ -14,18 +14,32 @@ Le propriétaire a validé la spec (dernier commentaire `<!-- factory-spec -->`)
    tu dépasses le haut de ta fourchette, publie une nouvelle estimation (même format) pour ce qu'il reste à faire.
 0 bis. **Rattrapage des documents du projet** : si `grill-with-docs` est installé, lis la partie « Rattrapage » de
    `.factory/stages/docs.md` et fais-la d'abord si le projet n'a pas encore de glossaire (une seule fois par projet).
+0 ter. **Classement design**, seulement si la demande change l'interface : classe-la dès cette première lecture,
+   selon « Petite retouche ou critique design » de `.factory/stages/design-pass.md`, et déclare ton classement avec
+   la commande qu'elle donne (`node .factory/scripts/design-scope.mjs retouche` ou `… critique`).
 1. **Branche** `claude/issue-<n>-<mot-clé>` depuis `main` (à jour : `origin/main`).
 2. **Projet vide ?** Si le dépôt n'a pas encore d'application, crée-la selon la stack de `PRODUCT.md` (sans fiche produit, choisis-la avec les critères de `.factory/stages/framing.md`), avec dès le
    départ les scripts npm `typecheck`, `lint`, `test`, `build`, `test:a11y` (Playwright + axe-core sur les
    pages principales) et `test:e2e` (voir l'étape 4 bis). Ces scripts sont ceux que lancent les contrôles automatiques.
 3. **Parcours selon la taille** (ton estimation de l'étape 0). Pas de validation humaine du plan. Dans tous les cas,
-   une relecture finale (étape 5, avec ses tours après correction) par un sous-agent du rôle `review`, et les mêmes tests, contrôles,
-   passe design et captures :
+   une relecture finale (étape 5, avec ses tours après correction) par un sous-agent du rôle `review`, et les mêmes tests et contrôles ;
+   passe design et captures selon ce classement (étape 0 ter) :
    - **petite** : pas de plan écrit ; un sous-agent du rôle `code` (description `[role:code] [kind:build] …`) l'écrit
      d'une traite (tu ne codes plus toi-même,
-     voir « Modèles par rôle » dans AGENT.md). Si elle touche finalement plus de 3 fichiers de
-     code, elle devient moyenne : fais écrire le plan avant la PR (le verrou le demande) et publie une nouvelle estimation
-     `size=medium` (même format), sans déranger le propriétaire ;
+     voir « Modèles par rôle » dans AGENT.md). Elle prend la **voie rapide**, sauf si la spec est sensible ou touche
+     aux ordres de bourse (alors : ce parcours sans voie rapide, avec les étapes 4 ter et 5 bis et les tours de
+     l'étape 5). Avant de lancer le sous-agent : `node .factory/scripts/journal-check.mjs lane fast` depuis le
+     dossier du projet. Il reçoit **tels quels** la spec et sa note `<!-- factory-build-note … -->` (fichiers
+     concernés, vérifications à écrire ; lue avec `thread.mjs` ; absente d'une spec plus ancienne : il reçoit la spec
+     seule), avec la consigne de ne pas réexplorer le projet ; dans la même foulée il écrit les tests, fait la
+     modification, fait passer tous les tests et fait l'essai en conditions réelles de l'étape 7 bis (il te rend ce
+     qu'il a regardé et vu, pour le résumé de la PR). Une voie rapide ne prend **jamais** un sujet sensible ni les
+     ordres de bourse. Si elle touche finalement plus de 3 fichiers de
+     code, elle devient moyenne : lance `node .factory/scripts/journal-check.mjs lane exit files`, fais écrire le plan
+     avant la PR (le verrou le demande) et publie une nouvelle estimation
+     `size=medium` (même format), sans déranger le propriétaire. Un sujet sensible ou les ordres de bourse découverts
+     en route : `node .factory/scripts/journal-check.mjs lane exit sensitive`, puis les étapes 4 ter et 5 bis et les
+     tours habituels. Quelle que soit la raison de la sortie (`files`, `sensitive` ou `short-check`), publie une nouvelle estimation (même format) pour ce qu'il reste à faire, pour que la carte l'affiche ;
    - **moyenne** (si l'étape plan est active) : un sous-agent du rôle `plan` (description `[role:plan] [kind:plan] Plan`)
      écrit le plan (skill `writing-plans`),
      court, enregistré dans `docs/plans/issue-<n>.md` ; puis **un seul** sous-agent du rôle `code` l'exécute
@@ -59,7 +73,7 @@ Le propriétaire a validé la spec (dernier commentaire `<!-- factory-spec -->`)
      - plan sans tâche parallélisable : tout s'enchaîne l'une après l'autre, comme avant. Modèles par rôle
        et montée d'un cran inchangés (voir « Modèles par rôle »). Petites et moyennes demandes : jamais de parallèle.
    Si l'étape plan est désactivée, le code s'écrit d'une traite par un seul sous-agent `code`, sans plan écrit.
-   Le journal de la PR indique ce parcours tout seul (« Parcours : petite demande… »).
+   Le journal de la PR indique tout seul le parcours (« Parcours : petite demande… ») et la voie rapide (« Voie rapide : … »).
 4. **Code en TDD** (si l'étape tdd est active) : skill `test-driven-development`, test qui échoue d'abord.
    Mets dans la consigne de chaque sous-agent `code` : il charge lui-même le skill `test-driven-development` (outil Skill), lance le test qui échoue avec la commande de test du projet et le voit échouer avant d'écrire le code (c'est la preuve TDD).
 4 bis. **Parcours rejoués à chaque livraison** : chaque critère d'acceptation de la spec que l'on peut vérifier
@@ -119,8 +133,17 @@ Le propriétaire a validé la spec (dernier commentaire `<!-- factory-spec -->`)
    sa consigne) : un problème ne bloque que s'il est prouvé, le reste est une simple remarque. Revues allégées
    allumées et petite feature : cette relecture finale reçoit l'effort `medium` au plus, comme le dit `.factory/AGENT.md`. Fais vérifier puis
    corriger les problèmes bloquants confirmés (skill `receiving-code-review`, même guide dans la consigne ; sous-agent
-   `[role:code] [kind:review-fix] …`), puis relance une revue neuve (`[role:review] [kind:review-round] Tour <n>`). Au plus 3 tours, comptés comme le dit le guide.
-   S'il reste un problème bloquant confirmé après le dernier tour : ouvre quand même la PR en brouillon, explique le
+   `[role:code] [kind:review-fix] …`), puis, seulement si le guide le demande (problème prouvé par une commande, ou
+   risque de sécurité ou de perte de données ; changement sensible ou ordres de bourse : règle d'avant), relance une
+   revue neuve (`[role:review] [kind:review-round] Tour <n>`), qui relit ce que dit le guide. Au plus 3 tours, comptés comme le dit le guide.
+   **Sur la voie rapide** (étape 3), après les corrections de la relecture finale, pas de `review-round` : **un seul
+   contrôle court** (`[role:review] [kind:short-check] Contrôle court`, voir « Voie rapide : le contrôle court » dans
+   le guide). Rien de prouvé : l'étape est finie. Un problème prouvé et confirmé : lance
+   `node .factory/scripts/journal-check.mjs lane exit short-check`, publie une nouvelle estimation (même format, étape 0), fais-le corriger, puis les tours habituels
+   (`[kind:review-round] Tour 2`…), 3 au plus **en comptant celui déjà fait**. Passe design et captures
+   (étapes 6 et 9) inchangées.
+   S'il reste après le dernier tour un problème bloquant confirmé qui lancerait un tour (un écart avec la spec ou une
+   règle écrite se corrige, sauf changement sensible ou ordres de bourse, comme le dit le guide) : ouvre quand même la PR en brouillon, explique le
    blocage au propriétaire en langage simple sur l'issue, en disant comment le problème a été démontré, mets
    `factory:blocked` et termine.
 5 bis. **Revue de sécurité**, seulement si la spec est **sensible** (connexion, codes, comptes, données
@@ -128,7 +151,7 @@ Le propriétaire a validé la spec (dernier commentaire `<!-- factory-spec -->`)
    `security-review` (outil Skill) sur le diff ; s'il n'existe pas, un sous-agent neuf (rôle `review`, description `[role:review] [kind:security] Sécurité`) relit le diff uniquement
    sous l'angle sécurité (accès sans droit, données d'un autre visibles, injection, secrets, force brute).
    Corrige ce qu'il trouve avec un test qui échoue d'abord, et ajoute une ligne « Sécurité » au résumé de la PR.
-6. **Passe design** (si active et si l'interface change) : suis `.factory/stages/design-pass.md`
+6. **Passe design** (si active, si l'interface change et si ce n'est pas une petite retouche) : suis `.factory/stages/design-pass.md`
    (critique impeccable de chaque écran créé ou modifié, puis correction de tout ce qu'elle trouve), en
    respectant `DESIGN.md` (pas de nouvelle couleur ou police hors de ce fichier) et la règle
    « Textes à l'écran » de `design-pass.md`.
@@ -191,6 +214,7 @@ Le propriétaire a validé la spec (dernier commentaire `<!-- factory-spec -->`)
    Sinon, mets directement `factory:checks` sur la PR.
    **Portée non prouvée** (étape 4 ter) : pas de `factory:checks`, arrête-toi comme elle le dit.
 10. L'issue garde `factory:building`. Poste sur l'issue un court message avec le lien de la PR et, s'il y a eu une passe design, la ligne
-   « Score design : … » (étape 7 de `design-pass.md`).
+   « Score design : … » (étape 7 de `design-pass.md`), et, si l'interface change, la ligne de classement dans ton message de fin
+   (« Petite retouche : pas de critique design » ou « Critique design faite sur l'écran … »).
 
 Puis termine le run comme le dit AGENT.md : en dernier, retire `factory:running` de l'issue et de la PR (issue #674 : un run qui l'oublie laisse la carte « Un agent travaille » alors qu'elle attend le propriétaire).
