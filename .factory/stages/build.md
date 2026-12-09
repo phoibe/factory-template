@@ -76,6 +76,15 @@ Le propriétaire a validé la spec (dernier commentaire `<!-- factory-spec -->`)
    Le journal de la PR indique tout seul le parcours (« Parcours : petite demande… ») et la voie rapide (« Voie rapide : … »).
 4. **Code en TDD** (si l'étape tdd est active) : skill `test-driven-development`, test qui échoue d'abord.
    Mets dans la consigne de chaque sous-agent `code` : il charge lui-même le skill `test-driven-development` (outil Skill), lance le test qui échoue avec la commande de test du projet et le voit échouer avant d'écrire le code (c'est la preuve TDD).
+   **« Tests robustes »** : un test ne dépend ni de la formulation exacte d'un message, ni de la vitesse de la machine.
+   - **Pas de dépendance au texte exact** : le test vérifie ce qui compte vraiment (l'action a été refusée, l'état
+     final est le bon, l'alerte est bien partie), il ne compare pas un message mot pour mot. Exception : quand le
+     texte lui-même est ce que la spec fixe (un libellé choisi par le propriétaire), le test peut le vérifier.
+   - **Pas de dépendance à la vitesse** : le test n'attend pas une durée fixe en espérant que la machine aura fini ; il
+     attend que la chose attendue arrive, avec une limite large pour ne pas échouer sur une machine plus lente.
+   Mets aussi cette règle dans la consigne de chaque sous-agent `code` ; elle vaut aussi pour les parcours de l'étape 4 bis.
+   Elle vaut pour les tests écrits à partir de maintenant : les tests existants du projet ne sont pas repris un par
+   un, ils sont corrigés quand ils posent problème.
 4 bis. **Parcours rejoués à chaque livraison** : chaque critère d'acceptation de la spec que l'on peut vérifier
    dans un navigateur devient un test de parcours Playwright dans `e2e/` (un fichier par feature, un test par
    critère, nommé en français avec les mots du critère : « je vois le créneau commun quand tout le monde est libre »).
@@ -151,6 +160,11 @@ Le propriétaire a validé la spec (dernier commentaire `<!-- factory-spec -->`)
    `security-review` (outil Skill) sur le diff ; s'il n'existe pas, un sous-agent neuf (rôle `review`, description `[role:review] [kind:security] Sécurité`) relit le diff uniquement
    sous l'angle sécurité (accès sans droit, données d'un autre visibles, injection, secrets, force brute).
    Corrige ce qu'il trouve avec un test qui échoue d'abord, et ajoute une ligne « Sécurité » au résumé de la PR.
+   Chaque trouvaille reçoit aussi, dès le premier cas, sa ligne dans les « Pièges connus » avec sa protection, comme
+   le disent les points 2 à 4 de la « Passe de sécurité » de `.factory/stages/audit.md` (`Cas :` cette demande) : le
+   test écrit d'abord est la protection ; si une plus solide convient (contrôle, structure), pose-la. La ligne
+   « Sécurité » dit, pour chaque trouvaille, ce qui a été corrigé et la règle ajoutée ; rien trouvé :
+   « Sécurité : revue faite, rien trouvé. »
 6. **Passe design** (si active, si l'interface change et si ce n'est pas une petite retouche) : suis `.factory/stages/design-pass.md`
    (critique impeccable de chaque écran créé ou modifié, puis correction de tout ce qu'elle trouve), en
    respectant `DESIGN.md` (pas de nouvelle couleur ou police hors de ce fichier) et la règle
@@ -182,6 +196,7 @@ Le propriétaire a validé la spec (dernier commentaire `<!-- factory-spec -->`)
    (quand `repo` et `factory` du payload sont le même dépôt). Si la PR ajoute une ligne au CHANGELOG du projet, applique la règle « Entrée du CHANGELOG » de `.factory/AGENT.md` (« Code et Git »).
 7. **Vérifie** localement : `npm run typecheck`, `lint`, `test`, `build` (et `test:e2e`) doivent passer
    (skill `verification-before-completion`). Ne termine pas sur du rouge.
+   Écris la note de la demande, `docs/notes/<n>.md` (« Note de fin de demande » dans AGENT.md : tours de relecture, ce que la relecture a fait corriger).
    **Contrôle du journal** : lance `node .factory/scripts/journal-check.mjs`. S'il liste des étapes manquantes, fais-les maintenant (outil Skill), puis relance-le jusqu'à « rien ne manque ».
 7 bis. **Essai en conditions réelles** (issue #385 : les deuxièmes demandes juste après une livraison venaient de
    tests qui ne tournaient que sur des exemples inventés). Après les tests et avant d'ouvrir la PR, rejoue le parcours

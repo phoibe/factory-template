@@ -18,7 +18,8 @@ Un bug signalé dans l'issue. Pas de grilling.
    committer `.factory/journal/`, ne committe rien à ce moment : le journal partira avec la branche de l'étape 2.
    S'il rend une question : pose-la (**une** question simple) sur l'issue, mets `factory:blocked` et termine.
 2. Branche `claude/issue-<n>-fix` depuis `origin/main`. Un sous-agent du rôle `code` (description `[role:code] [kind:build]`)
-   part de cette analyse : skill `systematic-debugging`, reproduis le bug par un test qui échoue,
+   part de cette analyse : skill `systematic-debugging`, reproduis le bug par un test qui échoue (règle « Tests robustes »
+   de l'étape 4 de `build.md`, à mettre dans sa consigne),
    trouve la cause racine, corrige, le test passe. **Sur la voie rapide**, il reçoit **tels quels** la cause, les
    fichiers et le test de l'analyse, ne réexplore pas le projet et fait dans la même foulée l'essai de l'étape
    3 quater ; si la cause n'est pas celle annoncée, il s'arrête et le dit : lance
@@ -48,6 +49,7 @@ Un bug signalé dans l'issue. Pas de grilling.
    classe la demande selon « Petite retouche ou critique design » de `design-pass.md` et déclare ce classement
    (`node .factory/scripts/design-scope.mjs retouche` ou `… critique`). Un bug d'affichage est une petite retouche :
    pas de passe design, déclare-la seulement. Sinon, passe design (`design-pass.md`). Puis vérifications locales.
+   Écris la note de la demande, `docs/notes/<n>.md` (« Note de fin de demande » dans AGENT.md).
    **Contrôle du journal** : lance `node .factory/scripts/journal-check.mjs`. S'il liste des étapes manquantes, fais-les maintenant (outil Skill), puis relance-le jusqu'à « rien ne manque ».
 3 bis. **Fiche stack** : si ta PR ajoute, retire ou change de version principale une techno, une bibliothèque ou un service, mets `STACK.md` à jour dans la même PR (format de `.factory/stages/stack.md`). Les contrôles automatiques refusent une PR qui change les bibliothèques sans toucher la fiche.
 3 ter. **Spec rangée** : seulement si l'issue contient une spec validée (commentaire `<!-- factory-spec -->`) :
