@@ -8,8 +8,8 @@ angle de la sécurité. Pas de questions, pas de spec à valider : le propriéta
 1. **Branche** `claude/issue-<n>-hunt` depuis `main` (à jour : `origin/main`).
 2. **Estimation de durée** : après avoir listé les notes et l'historique à lire (point 1 de la chasse), publie sur
    l'issue une estimation au même format que l'étape 0 de `build.md` (taille `medium`, ou `large` s'il y a beaucoup de
-   modifications sans note à lire, marqueur `factory-estimate`). Compte aussi la passe de sécurité. Si tu dépasses le haut de ta fourchette, publie une
-   nouvelle estimation pour ce qu'il reste.
+   modifications sans note à lire, marqueur `factory-estimate`). Compte aussi la passe de sécurité. Le tableau tient
+   ensuite seul le temps restant.
 3. **Chasse** : suis toute la partie « Chasse aux erreurs répétées » de `.factory/stages/audit.md` (points 1 à 9,
    entretien de la liste et idées pour la factory compris), sur cette branche. Puis suis la partie
    « Passe de sécurité » de `.factory/stages/audit.md` (points 1 à 6), sur la même branche. Pas de passe design et pas de
@@ -19,8 +19,8 @@ angle de la sécurité. Pas de questions, pas de spec à valider : le propriéta
    et l'entretien ne retire, ne remet ni ne fusionne rien), il n'y a rien à fusionner : ne pousse rien et n'ouvre aucune PR. Écris sur l'issue un message
    court : une phrase claire (« Aucune erreur répétée dans les N dernières modifications, et la liste « Pièges connus »
    n'avait rien à nettoyer. »), puis la phrase de la passe de sécurité (« Aucune faille trouvée par la passe de
-   sécurité. »), ou ses trouvailles « non corrigée ici » avec le lien de leur demande (sans détail exploitable, point 6
-   de la passe), plus, s'il y en a, les familles trouvées mais non protégées, avec leur raison, et les
+   sécurité. »), ou ses trouvailles « non corrigée ici » avec le lien de leur demande et celles retrouvées par cette passe que le
+   propriétaire a jetées, « non corrigée, écartée par vous », avec le lien de la demande fermée (sans détail exploitable, point 6 de la passe), plus, s'il y en a, les familles trouvées mais non protégées, avec leur raison, et les
    idées ouvertes dans la factory. Sans PR, la chasse précédente ne change pas : la prochaine chasse relira ces mêmes
    modifications et retrouvera ces familles. Ajoute à l'issue `factory:close` (sans label de raison) : ce n'est ni un
    doublon ni une demande obsolète, et termine. En dehors de ce cas, ne ferme jamais cette carte de toi-même.

@@ -7,8 +7,8 @@ La chasse vient avec sa passe de sécurité. Pas de spec à valider.
 1. **Branche** `claude/issue-<n>-review` depuis `main`. Lis `PRODUCT.md` et `DESIGN.md`.
 1 bis. **Estimation de durée** : après avoir listé les écrans et parcouru le code, publie sur l'issue une estimation
    du temps restant, au même format que l'étape 0 de `build.md` (taille `large`, marqueur `factory-estimate`). Le
-   tableau l'affiche à la place d'une durée de feature, qui serait bien trop courte. Si tu dépasses le haut de ta
-   fourchette, publie une nouvelle estimation pour ce qu'il reste. Compte aussi la chasse aux erreurs répétées
+   tableau l'affiche à la place d'une durée de feature, qui serait bien trop courte, puis tient seul le temps restant.
+   Compte aussi la chasse aux erreurs répétées
    (étape 3 quater) : la lecture de l'historique (bien plus la première fois : 100 modifications) et jusqu'à 5
    protections avec leur preuve allongent nettement la review. Compte aussi la passe de sécurité qui la suit (relecture
    de tout le code sous l'angle sécurité, puis une correction et une protection par trouvaille).
@@ -99,7 +99,7 @@ les 50 demandes livrées (`.factory/stages/hunt.md`). Les règles sont les même
    les 100 dernières. Projet de moins de 50 modifications : toutes. `<date>` est la date de fusion de la plus ancienne
    modification gardée. Relève aussi les bugs ouverts depuis cette date par le propriétaire, par quelqu'un qui a le
    droit d'écrire dans le projet ou par la factory :
-   `gh api --paginate "R/issues?labels=factory:bug&state=all&since=<date>&per_page=100" --jq '.[] | select(.pull_request == null and .created_at >= "<date>" and (.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR" or .user.login == "github-actions[bot]" or .user.login == "claude[bot]")) | "#\(.number) \(.created_at) \(.title)"'`.
+   `gh api --paginate "R/issues?labels=factory:bug&state=all&since=<date>&per_page=100" --jq '.[] | select(.pull_request == null and .created_at >= "<date>" and (.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR" or .user.login == "github-actions[bot]" or .user.login == "claude[bot]")) | "\(.user.login) #\(.number) \(.created_at) \(.title)" | gsub("[\r\n\u2028\u2029]"; " ")' | node .factory/scripts/writers.mjs`.
    Un bug ouvert par une personne extérieure au projet ne compte pas. Relève aussi les retours en arrière : si le clone
    est partiel (`git rev-parse --is-shallow-repository` répond `true`), complète d'abord l'historique avec
    `git fetch --shallow-since=<date> origin main`, puis `git log origin/main --since=<date> --grep='^Revert'`.
@@ -166,7 +166,7 @@ les 50 demandes livrées (`.factory/stages/hunt.md`). Les règles sont les même
    d'office) : titre et texte en français simple, l'erreur en une phrase, d'où elle vient dans les consignes, avec les
    liens des cas ; le texte commence par `<!-- factory-agent -->` puis `<!-- factory-hunt-idea -->` (seul label :
    `factory:feature`). Avant, liste les idées déjà ouvertes ainsi, ouvertes ou fermées :
-   `gh api --paginate "repos/<factory>/issues?labels=factory:feature&state=all&per_page=100" --jq '.[] | select(.body // "" | contains("<!-- factory-hunt-idea -->")) | "#\(.number) \(.state) \(.state_reason) \(.title)"'`.
+   `gh api --paginate "repos/<factory>/issues?labels=factory:feature&state=all&per_page=100" --jq '.[] | select((.body // "" | contains("<!-- factory-hunt-idea -->")) and (.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR" or .user.login == "github-actions[bot]" or .user.login == "claude[bot]")) | "\(.user.login) #\(.number) \(.state) \(.state_reason) \(.title)" | gsub("[\r\n\u2028\u2029]"; " ")' | node .factory/scripts/writers.mjs --repo <factory>`.
    Une idée ne s'ouvre jamais deux fois pour la même erreur (si elle y est déjà, ouverte ou fermée, n'en ouvre pas
    d'autre), et jamais une idée déjà refusée (fermée `not_planned`). Si GitHub refuse la création, dis-le dans le résumé et continue. Sauf
    pour la factory elle-même (`repo` et `factory` du payload sont le même dépôt) : corrige alors la source dans
@@ -220,14 +220,26 @@ règles sont les mêmes.
    la review générale). Crée cette partie si elle n'existe pas encore : c'est alors la première règle posée. La règle
    dit quoi faire, jamais comment exploiter la faille.
 5. **Trop gros pour être corrigé ici.** Une trouvaille qui demande un vrai chantier devient une demande à part,
-   ouverte comme à l'étape 4 « Hors périmètre » (« Ouvrir une issue » dans AGENT.md), mais avec le label `factory:kept` :
-   c'est une faille, pas une idée à trier, et elle s'ouvre même si elle ressemble à une idée refusée. Elle est citée
-   dans le résumé avec son lien, sous les mots « non corrigée ici » : elle n'est jamais passée sous silence. Pas encore
-   de ligne dans la liste (aucune protection à citer) : le texte de l'issue dit que sa correction doit ajouter sa règle
-   aux « Pièges connus », avec sa protection prouvée (points 2 à 4 ci-dessus).
+   ouverte comme à l'étape 4 « Hors périmètre » (« Ouvrir une issue » dans AGENT.md), comme une idée à toi, donc
+   sans `factory:kept` : elle ne se lance pas toute seule, elle attend dans « Idées à trier », où le propriétaire la
+   garde ou la jette d'un clic (décision 0057). Son titre commence toujours par « Sécurité : ». Elle s'ouvre même si
+   elle ressemble à une idée refusée. Avant de l'ouvrir, cherche celles déjà ouvertes par une passe de sécurité
+   (`gh api --paginate "R/issues?state=all&per_page=100" --jq '.[] | select(.pull_request == null and (.title | startswith("Sécurité : ")) and (.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR" or .user.login == "github-actions[bot]" or .user.login == "claude[bot]")) | "\(.user.login) #\(.number) \(.state) \(.state_reason // "") \([.labels[].name] | join(",")) \(.title)" | gsub("[\r\n\u2028\u2029]"; " ")' | node .factory/scripts/writers.mjs`,
+   puis le fil de celles qui ressemblent à ta trouvaille, avec `node .factory/scripts/thread.mjs <numéro>`) :
+   - encore ouverte (qu'elle attende dans « Idées à trier » ou qu'il l'ait déjà gardée) : elle n'est pas ouverte une
+     deuxième fois, le résumé renvoie à celle qui attend ;
+   - fermée `not_planned` sans le label `factory:obsolete` (c'est ainsi que le tableau ferme une idée jetée) : le
+     propriétaire l'a jetée. Elle n'est jamais rouverte ni ouverte à nouveau, même si la faille est toujours là ; le
+     résumé la cite seulement. Une fermée autrement (livrée, en double) ne compte pas comme jetée.
+   Ni alerte ni rappel pour une trouvaille pas encore triée. Une trouvaille nouvelle ou déjà ouverte est citée dans le
+   résumé avec son lien, sous les mots « non corrigée ici » : elle n'est jamais passée sous silence. Pas encore de
+   ligne dans la liste (aucune protection à citer) : le texte de l'issue dit que sa correction doit ajouter sa règle
+   aux « Pièges connus », avec sa protection prouvée (points 2 à 4 ci-dessus), une fois qu'il l'a gardée.
 6. **Résumé « Sécurité »** (dans la PR, étape 6, ou étape « PR » de `.factory/stages/hunt.md`), en français simple,
    après « Erreurs répétées ». Pour chaque trouvaille : la faille en une phrase simple, la correction, la protection
-   posée. Puis les trouvailles « non corrigée ici », avec le lien de leur demande. Rien trouvé : une seule phrase
+   posée. Puis les trouvailles « non corrigée ici », avec le lien de leur demande (pour une trouvaille déjà ouverte, le
+   lien de celle qui attend), et en une ligne chacune celles retrouvées par cette passe que le propriétaire a jetées,
+   « non corrigée, écartée par vous », avec le lien de la demande fermée. Rien trouvé : une seule phrase
    (« Aucune faille trouvée par la passe de sécurité. »). Pour une trouvaille pas encore corrigée, dis ce qui est exposé
    en une phrase simple, jamais où ni comment : jamais le détail qui permettrait de l'exploiter, ni dans le résumé de la
    PR, ni dans l'issue ouverte pour elle, ni dans un message de commit.

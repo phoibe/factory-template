@@ -7,7 +7,7 @@ import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CATCH_UP, LANE_EXITS, expectations, planned, laneCheck, laneOf, missingSkills, parseJournal, redThenGreen, smallChange, uiChanged, upstreamCheck } from './fabrication.mjs';
 import { TEXT_PROOF, bugProof, latestRun, subagentRecord, upstreamEntry } from './upstream.mjs';
-import { defaultGh, repoFromRemote } from './specs.mjs';
+import { defaultGh, repoFromRemote, writerCheck, writersOnly } from './specs.mjs';
 import { importTranscript } from './transcript.mjs';
 
 const HOW = {
@@ -19,8 +19,8 @@ const HOW = {
 };
 
 // The branch's starting point: of origin/preprod (approval mode), origin/HEAD (the default branch) and origin/main,
-// the merge base of those that exist with the fewest commits up to HEAD.
-function mergeBase(git) {
+// the merge base of those that exist with the fewest commits up to HEAD, and the ref it comes from.
+function closestBase(git) {
   let best = null;
   for (const ref of ['origin/preprod', 'origin/HEAD', 'origin/main']) {
     try {
@@ -28,12 +28,16 @@ function mergeBase(git) {
       if (!base) continue;
       let count = 0;
       try { count = Number.parseInt(git(['rev-list', '--count', `${base}..HEAD`]), 10) || 0; } catch { /* keep 0 */ }
-      if (!best || count < best.count) best = { base, count };
+      if (!best || count < best.count) best = { ref, base, count };
     } catch { /* this remote branch does not exist */ }
   }
   if (!best) throw new Error('no base branch found (origin/preprod, origin/HEAD, origin/main)');
-  return best.base;
+  return best;
 }
+const mergeBase = (git) => closestBase(git).base;
+
+// The base branch's ref (`origin/preprod`, `origin/HEAD` or `origin/main`): the merge guard's base (issue #731).
+export const baseRef = (git) => closestBase(git).ref;
 
 // Files of this branch compared to its base branch, committed or not.
 export function branchFiles(git) {
@@ -196,6 +200,12 @@ export function report(files, readFile, stages, opts) {
   return ['Journal : ces étapes ne sont pas encore faites, fais-les maintenant puis relance ce contrôle :', ...list.map((l) => `- ${l}`)].join('\n');
 }
 
+// The request's comments as the upstream proof reads them: a read-only member of an organisation's project comes back
+// as an outsider (issue #738), so his marker is not the factory's.
+export function trustedComments(repo, n, gh = defaultGh) {
+  return writersOnly(gh(`repos/${repo}/issues/${n}/comments`), String(repo).split('/')[0], writerCheck(gh, repo));
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // Run from the project's folder (node .factory/scripts/journal-check.mjs), which is the right clone even
   // when the routine serves several projects.
@@ -222,7 +232,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const quiet = (args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
     const since = upstreamSince(quiet);
     const textSince = upstreamSince(quiet, { file: '.factory/scripts/upstream.mjs', needle: TEXT_PROOF });
-    const up = upstreamUpdate(files, read, { repo, since, textSince, comments: (r, n) => defaultGh(`repos/${r}/issues/${n}/comments`) });
+    const up = upstreamUpdate(files, read, { repo, since, textSince, comments: (r, n) => trustedComments(r, n) });
     const bug = bugUpdate(files, read, { record: (s, a) => subagentRecord(s, a.id) });
     for (const u of [up, bug].filter(Boolean)) {
       appendFileSync(join(root, u.file), JSON.stringify({ t: new Date().toISOString(), ...u.entry }) + '\n');

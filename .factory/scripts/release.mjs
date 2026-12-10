@@ -8,7 +8,7 @@
 // Every failure is silent: the relay still frees a lock left behind (scripts/relay/state.mjs).
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { trusted } from './specs.mjs';
+import { argsJson, trusted, writerCheck, writersOnly } from './specs.mjs';
 
 const RUNNING = 'factory:running';
 // The PR steps where no agent works: the checks run, the owner looks at the captures or tries the feature.
@@ -96,8 +96,10 @@ export function handedBack(gh, repo, issue, pr, prLabels = null, stage = null) {
   // the time only counts the second), and not before the latest lock of the run.
   const since = events.map((list) => list.slice(list.findLastIndex(isLock) + 1).filter((e) => time(e) >= start));
   if (since.flat().some((e) => e?.event === 'labeled' && HAND_BACK.includes(e.label?.name))) return true;
-  const comments = (n) => listOf(gh, `repos/${repo}/issues/${n}/comments`) || [];
   const owner = String(repo).split('/')[0];
+  // Issue #738: a read-only member of an organisation's project is an outsider; one permission check for the whole call.
+  const check = writerCheck(argsJson(gh), repo);
+  const comments = (n) => writersOnly(listOf(gh, `repos/${repo}/issues/${n}/comments`) || [], owner, check);
   const replied = () => cards.some((n) => comments(n).some((c) => agentReply(c) && trusted(c, owner) && time(c) >= start));
   if (stage === 'feedback' && replied()) return true;
   if (pr && prLabels && !prLabels.includes('factory:fixing') && !prLabels.includes('factory:blocked') && !prLabels.includes('factory:checks')
@@ -107,7 +109,8 @@ export function handedBack(gh, repo, issue, pr, prLabels = null, stage = null) {
     if (!moved && replied()) return true;
   }
   if (!issue) return false;
-  return comments(issue).some((c) => UPSTREAM.test(c?.body || '') && time(c) >= start);
+  // Security pass #732: only a trusted author's marker counts, anyone can post one on a public project.
+  return comments(issue).some((c) => trusted(c, owner) && UPSTREAM.test(c?.body || '') && time(c) >= start);
 }
 
 const labelsOf = (gh, repo, n) => {
@@ -117,7 +120,7 @@ const labelsOf = (gh, repo, n) => {
 // The open PR that delivers this issue (its branch or its « Closes #n »), not from a fork, or null.
 function prOf(gh, repo, issue) {
   try {
-    const pulls = JSON.parse(gh(['api', `repos/${repo}/pulls?state=open&per_page=100`]) || '[]');
+    const pulls = JSON.parse(gh(['api', `repos/${repo}/pulls?state=open&per_page=100`]) || '[]'); // one page: the factory keeps a few PRs open at once (maxParallel)
     const own = pulls.find((p) => p.head?.repo?.full_name === repo && (new RegExp(`^claude/issue-${issue}-`).test(p.head?.ref || '') || new RegExp(`\\b(close[sd]?|fix(e[sd])?|resolve[sd]?)\\s+#${issue}\\b`, 'i').test(p.body || '')));
     return own?.number ?? null;
   } catch { return null; }

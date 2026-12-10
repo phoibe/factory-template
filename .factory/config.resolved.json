@@ -6,6 +6,7 @@
   "autoPick": false,
   "maxQuestions": 2,
   "checksMinutes": 30,
+  "reserveMachine": true,
   "stack": "À choisir au cadrage",
   "stages": {
     "grilling": true,

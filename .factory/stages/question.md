@@ -34,6 +34,10 @@ et ouvre-les avec Read avant de répondre (dans la conversation : `<!-- factory-
    Format du commentaire : 1re ligne `<!-- factory-agent -->`, puis ta réponse, puis une ligne vide, `---` et
    `_Généré par [Claude Code](https://claude.ai/code) · software factory_`. Écris-le dans un fichier puis
    `gh api repos/<repo>/issues/<n>/comments -F body=@fichier.md`.
+   **Agent de secours au niveau Répondre** (la consigne de ton run le nomme) : tu n'écris rien sur GitHub, ni
+   commentaire, ni label. Écris ta réponse, au même format, dans `$RUNNER_TEMP/answer/answer.md`
+   (`mkdir -p "$RUNNER_TEMP/answer"` d'abord) au lieu de la poster : la factory la poste sur la conversation à la fin
+   du run et retire elle-même `factory:running`. Au point 5, lance seulement `usage.mjs` (son échec à pousser est normal).
 3. Pas de formule de fin du type « ferme l'issue » : le chat a son propre bouton « Terminer ».
 4. **Une feature ou un bug dans la conversation.** Tu ne crées **jamais** une issue de toi-même : tu la proposes
    seulement, sous forme de carte, et c'est son clic qui la crée. Quand la conversation révèle un manque ou un défaut
@@ -44,7 +48,7 @@ et ouvre-les avec Read avant de répondre (dans la conversation : `<!-- factory-
    Les boutons du chat (« Créez une issue … à partir de cette conversation ») et une demande explicite de fiche
    (« crée une feature pour… », « fais-moi une fiche bug ») donnent aussi une carte, qui résume toute la conversation.
    Avant chaque carte, vérifie qu'aucune issue ouverte ne traite déjà le sujet
-   (`gh api "repos/<repo>/issues?state=open&per_page=100" --jq '.[] | select(.pull_request | not) | select(any(.labels[]; .name == "factory:question") | not) | "#\(.number) \(.title)"'`,
+   (`gh api --paginate "repos/<repo>/issues?state=open&per_page=100" --jq '.[] | select(.pull_request | not) | select(any(.labels[]; .name == "factory:question") | not) | select((.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR" or .user.login == "github-actions[bot]" or .user.login == "claude[bot]")) | "\(.user.login) #\(.number) \(.title)" | gsub("[\r\n\u2028\u2029]"; " ")' | node .factory/scripts/writers.mjs --repo <repo>`,
    sans les PR ni les conversations `factory:question`, dont celle-ci) : si c'est le cas,
    dis-lui qu'elle est déjà prévue, avec son titre, au lieu de proposer une carte. **Propose**-la sans jamais la
    créer toi-même (ni `gh api …/issues`, ni `gh issue create`, ni autre moyen) : écris à la toute fin de ta réponse,
@@ -59,7 +63,8 @@ et ouvre-les avec Read avant de répondre (dans la conversation : `<!-- factory-
    créé tant qu'il n'a pas cliqué. Dis-lui de relire la carte et de cliquer s'il est d'accord, ou de te dire ce qu'il
    faut changer (tu proposeras une nouvelle carte). Pas de lien. Au plus trois cartes par réponse. Une
    demande floue se propose quand même : les questions se poseront dans la fiche.
-5. **Dernière action** : lance `node .factory/scripts/usage.mjs` depuis le dossier du projet (s'il échoue, continue :
+5. **Dernière action** (une action que GitHub t'a refusée en route se dit dans ta réponse, sans chercher d'autre chemin) :
+   lance `node .factory/scripts/usage.mjs` depuis le dossier du projet (s'il échoue, continue :
    il note ce que le run a consommé, sur sa propre branche), puis retire `factory:running`
    (`gh api -X DELETE repos/<repo>/issues/<n>/labels/factory:running`, ignorer un 404). Ne ferme jamais la
    conversation : la carte que tu as proposée doit rester sous ses yeux jusqu'à son clic.
