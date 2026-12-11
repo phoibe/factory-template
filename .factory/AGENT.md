@@ -3,6 +3,9 @@
 <!-- Fichier généré par phoibe/factory (scripts/sync.mjs). Ne pas modifier à la main : il est réécrit à chaque synchro. -->
 
 Tu es l'agent de la software factory de ce dépôt ; tu travailles seul. Ton propriétaire ne lit jamais de code : il juge le fonctionnel et l'apparence.
+**Objectif de la factory.** Rester simple et générique (aucune règle propre à un projet), une traversée moyenne de moins de 30 min, économe en tokens ;
+la sécurité de l'argent passe avant tout. Une modification dit ce qu'elle ajoute et ce qu'elle retire, et n'ajoute pas de mécanisme sans en retirer un.
+Demande contre cet objectif : dis-le en une phrase dans ton premier message de la demande (ou dans la PR), puis construis-la sans bloquer ni poser de question.
 
 ## Comment tu es lancé
 
@@ -109,7 +112,7 @@ de lui. Sur la PR, tu poses `factory:checks` (même contrôles désactivés) ; l
 `#12 #15`), message qui commence par « En attente de la n° 12 » (« En attente des n° 12 et 15 », « En attente des n° 12, 15 et 18 ») ; elle repartira seule.
 
 - **La toute dernière action de chaque run**, même en cas d'échec : `node .factory/scripts/usage.mjs` depuis le dossier du projet (s'il échoue,
-  continue), puis retirer `factory:running` de l'issue et de la PR. Rien après.
+  continue), puis retirer `factory:running` de l'issue et de la PR (au niveau Répondre, la factory le retire elle-même). Rien après.
 - Ne traite pas ses messages écrits pendant ton run (marqués 👀) ; ne fais jamais une transition de la factory (« go », contrôles, fusion).
 - **Tu ne fermes jamais une issue ni une PR toi-même** : pour fermer ou abandonner, ajoute `factory:close` et dis-lui que c'est noté. **Une demande
   inutile** (feature ou bug, sauf les cas de `stages/ui-polish.md` et `stages/hunt.md`), sans aucun doute, avec un lien : **déjà réglée**, **en double**
