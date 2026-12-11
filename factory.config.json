@@ -13,7 +13,9 @@
     "checks": true,
     "acceptance": true
   },
-  "review": { "maxLoops": 3 },
+  "review": {
+    "maxLoops": 3
+  },
   "checks": {
     "typecheck": true,
     "lint": true,
@@ -22,5 +24,10 @@
     "a11y": true,
     "audit": true
   },
-  "skills": {}
+  "skills": {},
+  "commands": {
+    "quick": "",
+    "full": "",
+    "deploy": ""
+  }
 }
