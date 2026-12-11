@@ -7,6 +7,7 @@
   "maxQuestions": 2,
   "checksMinutes": 30,
   "reserveMachine": true,
+  "nonTestWorkflows": [],
   "stack": "À choisir au cadrage",
   "stages": {
     "grilling": true,
@@ -28,8 +29,11 @@
     "test": true,
     "build": true,
     "a11y": true,
-    "e2e": true,
-    "audit": true
+    "e2e": false,
+    "audit": true,
+    "claudeMd": true,
+    "preview": false,
+    "liveCheck": false
   },
   "skills": {
     "superpowers": {
@@ -96,5 +100,6 @@
         "webapp-testing": true
       }
     }
-  }
+  },
+  "sensitive": false
 }
